@@ -203,7 +203,9 @@ function extractUnitedStates(sheet: WorkbookPreviewSheet): FreightService[] {
       : policy
     const bands = dataRows.flatMap((row) => {
       const regionText = cell(row, 1)
-      const zone = regionText.match(/美(?:西|中|东)\s*\([^)]*\)[^\d]?[\d-]*/)?.[0]?.trim() ?? regionText
+      const zone = regionText.match(/美(?:西|中|东)\s*\([^)]*\)\s*\d+\s*[-–~至]\s*\d+/)?.[0]?.trim()
+        ?? regionText.match(/美(?:西|中|东)\s*\([^)]*\)/)?.[0]?.trim()
+        ?? regionText
       return createFloorBands(serviceId, '美国', zone, rowTiers, row)
     })
     if (bands.length === 0) return []

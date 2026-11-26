@@ -90,6 +90,7 @@ const WEIGHT_PRESETS = [0.5, 1, 2, 5, 10, 25]
 
 const selectedCountry = ref('')
 const selectedZone = ref('')
+const postalCode = ref('')
 const region = ref('')
 const weight = ref<number>(1)
 const length = ref<number>()
@@ -197,17 +198,63 @@ const availableZones = computed(() =>
   [...new Set(destinationBands.value.map((band) => band.zone).filter(Boolean))],
 )
 
+function postcodePrefixesForZone(zone: string, country: string): string[] | undefined {
+  // Explicit postcode-leading-digit labels, e.g. Australia: "2、3开头".
+  const leadingDigits = zone.match(/^\s*([\d、，,\s]+)\s*开头\s*$/)
+  if (leadingDigits) {
+    const prefixes = leadingDigits[1].match(/\d/g) ?? []
+    return prefixes.length > 0 ? prefixes : undefined
+  }
+
+  // The Lanjun US table labels its ZIP first-digit ranges beside the region code:
+  // USW 8-9, USM 4-7, USE 0-3.
+  if (country === '美国') {
+    const range = zone.match(/\(US[WME]\)\s*(\d)\s*[-–~至]\s*(\d)\s*$/i)
+    if (range) {
+      const start = Number(range[1])
+      const end = Number(range[2])
+      if (end >= start) return Array.from({ length: end - start + 1 }, (_, index) => String(start + index))
+    }
+  }
+
+  return undefined
+}
+
+const postcodeZoneRules = computed(() => availableZones.value.flatMap((zone) => {
+  const prefixes = postcodePrefixesForZone(zone, selectedCountry.value)
+  return prefixes ? [{ zone, prefixes }] : []
+}))
+
+const usesPostcodeZones = computed(() => postcodeZoneRules.value.length > 0)
+
+const postalCodeLength = computed(() => selectedCountry.value === '美国' ? 5 : 4)
+
+const postcodeFormatValid = computed(() => {
+  const code = postalCode.value.trim()
+  return new RegExp(`^\\d{${postalCodeLength.value}}$`).test(code)
+})
+
+const matchedPostcodeZone = computed(() => {
+  const code = postalCode.value.trim()
+  if (!postcodeFormatValid.value) return ''
+  return postcodeZoneRules.value.find(({ prefixes }) => prefixes.includes(code[0]))?.zone ?? ''
+})
+
+const resolvedZone = computed(() =>
+  usesPostcodeZones.value ? matchedPostcodeZone.value : selectedZone.value,
+)
+
 const servicesForSelectedZone = computed(() =>
   destinationServices.value.filter((service) => {
     const bands = service.bands.filter((band) => band.country === selectedCountry.value)
-    return !bands.some((band) => band.zone) || bands.some((band) => band.zone === selectedZone.value)
+    return !bands.some((band) => band.zone) || bands.some((band) => band.zone === resolvedZone.value)
   }),
 )
 
 const availableRateBands = computed<RateBandRow[]>(() =>
   servicesForSelectedZone.value.flatMap((service) => {
     const bands = service.bands.filter((band) =>
-      band.country === selectedCountry.value && (!band.zone || band.zone === selectedZone.value),
+      band.country === selectedCountry.value && (!band.zone || band.zone === resolvedZone.value),
     )
     const settings = getWeightCalculationRule(service, selectedCountry.value, bands)
     return bands.map((band) => ({
@@ -235,7 +282,7 @@ const selectedWeightSettings = computed(() => {
   const service = servicesForSelectedZone.value[0] ?? destinationServices.value[0]
   if (!service) return undefined
   const bands = service.bands.filter((band) =>
-    band.country === selectedCountry.value && (!band.zone || band.zone === selectedZone.value),
+    band.country === selectedCountry.value && (!band.zone || band.zone === resolvedZone.value),
   )
   return getWeightCalculationRule(service, selectedCountry.value, bands)
 })
@@ -243,7 +290,7 @@ const selectedWeightSettings = computed(() => {
 const softPackageCondition = computed(() => {
   for (const service of servicesForSelectedZone.value) {
     const bands = service.bands.filter((band) =>
-      band.country === selectedCountry.value && (!band.zone || band.zone === selectedZone.value),
+      band.country === selectedCountry.value && (!band.zone || band.zone === resolvedZone.value),
     )
     const condition = getWeightCalculationRule(service, selectedCountry.value, bands).actualWeightOnlyCondition
     if (condition) return condition
@@ -327,7 +374,8 @@ const insuranceUnavailableText = computed(() => {
 
 const inputSignature = computed(() => JSON.stringify({
   country: selectedCountry.value,
-  zone: selectedZone.value,
+  zone: resolvedZone.value,
+  postalCode: postalCode.value,
   region: region.value,
   weight: weight.value,
   length: length.value ?? null,
@@ -503,12 +551,13 @@ watch(availableZones, (zones) => {
 
 watch(selectedCountry, () => {
   selectedZone.value = availableZones.value[0] ?? ''
+  postalCode.value = ''
   rateServiceFilter.value = 'all'
   insure.value = false
   softPackaging.value = false
 })
 
-watch(selectedZone, () => {
+watch(resolvedZone, () => {
   rateServiceFilter.value = 'all'
   insure.value = false
   softPackaging.value = false
@@ -574,7 +623,7 @@ function copyQuoteSummary() {
   const top = filteredSortedQuotes.value.slice(0, 8)
   if (top.length === 0) return
   const dims = hasAllDimensions.value ? ` | 尺寸 ${length.value}×${width.value}×${height.value} cm` : ''
-  const header = `目的地：${selectedCountry.value}${selectedZone.value ? ` (${selectedZone.value})` : ''} | 实重：${weight.value.toFixed(3)} kg${dims}`
+  const header = `目的地：${selectedCountry.value}${resolvedZone.value ? ` (${resolvedZone.value})` : ''}${postalCode.value ? ` · 邮编 ${postalCode.value}` : ''} | 实重：${weight.value.toFixed(3)} kg${dims}`
   const lines = top.map((row, idx) =>
     `${idx + 1}. ${row.serviceName} [${row.source}] · 计费重 ${row.chargeableWeight} · 预估总价 ${row.total} (${row.totalUsd})`,
   )
@@ -612,6 +661,12 @@ async function calculate() {
   if (hasRateServices) {
     if (!selectedCountry.value) {
       message.warning('请选择目的国家 / 地区')
+      return
+    }
+    if (usesPostcodeZones.value && !matchedPostcodeZone.value) {
+      message.warning(postcodeFormatValid.value
+        ? '该邮编未匹配到报价表中的分区，请核对邮编'
+        : `请输入 ${postalCodeLength.value} 位邮编以自动匹配分区`)
       return
     }
     if (partialDimensions.value) {
@@ -661,7 +716,7 @@ async function calculate() {
         try {
           const quote = calculateFreightQuote(service, {
             country: selectedCountry.value,
-            zone: selectedZone.value,
+            zone: resolvedZone.value,
             actualWeight: weight.value,
             length: length.value,
             width: width.value,
@@ -776,7 +831,20 @@ async function calculate() {
           </a-select>
         </a-form-item>
 
-        <a-form-item v-if="availableZones.length" label="分区 / 邮编区域">
+        <a-form-item v-if="usesPostcodeZones" label="邮编（自动匹配分区）">
+          <a-input
+            v-model:value="postalCode"
+            size="large"
+            inputmode="numeric"
+            :maxlength="postalCodeLength"
+            :placeholder="`输入 ${postalCodeLength} 位邮编`"
+            allow-clear
+          />
+          <div v-if="matchedPostcodeZone" class="eligibility-hint ok">匹配分区：{{ matchedPostcodeZone }}</div>
+          <div v-else-if="postcodeFormatValid" class="eligibility-hint warn">该邮编未匹配到报价表中的邮编分区</div>
+          <div v-else class="eligibility-hint">输入 {{ postalCodeLength }} 位邮编后，将按报价表中的邮编前缀自动选择分区</div>
+        </a-form-item>
+        <a-form-item v-else-if="availableZones.length" label="分区 / 邮编区域">
           <a-select v-model:value="selectedZone" size="large" show-search placeholder="选择分区">
             <a-select-option v-for="zone in availableZones" :key="zone" :value="zone">{{ zone }}</a-select-option>
           </a-select>
@@ -949,7 +1017,7 @@ async function calculate() {
             <div>
               <h2>报价对比结果</h2>
               <p v-if="hasCalculated">
-                {{ selectedCountry || result?.region || feieDestCode }}{{ selectedZone ? ` · ${selectedZone}` : '' }} ·
+                {{ selectedCountry || result?.region || feieDestCode }}{{ resolvedZone ? ` · ${resolvedZone}` : '' }}{{ postalCode ? ` · 邮编 ${postalCode}` : '' }} ·
                 本地 {{ localQuotesCount }} 项 ·
                 {{ feieQuoteLoading ? '飞蛾报价加载中…' : `飞蛾 ${feieQuoteResults.length} 项` }}
               </p>
@@ -980,7 +1048,7 @@ async function calculate() {
             <div class="ready-stat">
               <span>当前目的地</span>
               <strong>{{ selectedCountry || '未选择' }}</strong>
-              <small>{{ selectedZone || (feieDestCode ? `飞蛾代码 ${feieDestCode}` : '—') }}</small>
+              <small>{{ resolvedZone || (feieDestCode ? `飞蛾代码 ${feieDestCode}` : '—') }}</small>
             </div>
             <div class="ready-stat">
               <span>匹配本地服务</span>
@@ -1177,7 +1245,7 @@ async function calculate() {
               <p>
                 {{
                   servicesForSelectedZone.length
-                    ? `${selectedCountry}${selectedZone ? ` · ${selectedZone}` : ''} · ${servicesForSelectedZone.length} 个服务 / ${availableRateBands.length} 条费率档`
+                    ? `${selectedCountry}${resolvedZone ? ` · ${resolvedZone}` : ''} · ${servicesForSelectedZone.length} 个服务 / ${availableRateBands.length} 条费率档`
                     : '当前目的地暂无本地费率表'
                 }}
               </p>
@@ -1240,7 +1308,7 @@ async function calculate() {
 
     <a-modal
       v-model:open="wideModalOpen"
-      :title="`报价完整对比 · ${selectedCountry || result?.region || feieDestCode}${selectedZone ? ` (${selectedZone})` : ''}`"
+      :title="`报价完整对比 · ${selectedCountry || result?.region || feieDestCode}${resolvedZone ? ` (${resolvedZone})` : ''}`"
       width="1200px"
       wrap-class-name="quote-results-modal"
       :footer="null"
