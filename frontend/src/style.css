@@ -608,12 +608,6 @@ h2 {
   font-size: 12px;
 }
 
-.ready-state-footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
-}
-
 /* KPI Strip */
 .kpi-strip {
   display: grid;

@@ -34,21 +34,21 @@ cargo run -- --data-dir ./data
 - `GET /api/rules/{id}` — 获取指定规则集。
 - `PUT /api/rules/{id}` — 新建或覆盖指定规则集；上传同名 Excel 时使用同一 id 覆盖。
 - `DELETE /api/rules/{id}` — 删除指定规则集。
-- `POST /api/feie/quote` — 服务端代理飞鹅 `GetClientPriceOnce` 实时报价接口；前端仅发送目的国家代码和重量，不接触飞鹅登录凭据。
+- `POST /api/feie/quote` — 服务端代理飞蛾 `GetClientPriceOnce` 实时报价接口；前端仅发送目的国家代码和重量，不接触飞蛾登录凭据。
 - 指定 `--data-dir <目录>` 后，规则集会以 JSON 格式保存在该目录的 `rules.json` 中，并在服务启动时载入；不指定时使用进程内存存储。原始 Excel 与全表预览数据不会发送到服务端。
 
-## 飞鹅实时询价
+## 飞蛾实时询价
 
-计算页的“飞鹅物流实时询价”区域通过服务端调用飞鹅接口。接口契约来自[达因科技对接文档](https://s.apifox.cn/apidoc/docs-site/3436758/api-398128252)：后端先向 `https://business.logistic.mobi/api/Client/PostLoginAsync` 登录取得 Bearer token，再将唯一 `requestKey` 和询价数据 POST 到 `https://calcquery.logistic.mobi/api/Calculate/GetClientPriceOnce`。每次询价都会生成新的 UUID；飞鹅账号密码只从后端环境变量读取，不会发送给浏览器。
+计算页的“飞蛾物流实时询价”区域通过服务端调用飞蛾接口。接口契约来自[达因科技对接文档](https://s.apifox.cn/apidoc/docs-site/3436758/api-398128252)：后端先向 `https://business.logistic.mobi/api/Client/PostLoginAsync` 登录取得 Bearer token，再将唯一 `requestKey` 和询价数据 POST 到 `https://calcquery.logistic.mobi/api/Calculate/GetClientPriceOnce`。每次询价都会生成新的 UUID；飞蛾账号密码只从后端环境变量读取，不会发送给浏览器。
 
-启动服务前设置飞鹅账号和密码；`FEIE_BRANCH_ID` 为可选项，留空时登录 URL 不附加该参数，body 按文档示例发送 `branchId: 0`：
+启动服务前设置飞蛾账号和密码；`FEIE_BRANCH_ID` 为可选项，留空时登录 URL 不附加该参数，body 按文档示例发送 `branchId: 0`：
 
 ```sh
-export FEIE_USER_CODE='你的飞鹅账号'
-export FEIE_USER_PWD='你的飞鹅密码'
-export FEIE_BRANCH_ID='64' # 可选；按飞鹅账号实际分支填写
+export FEIE_USER_CODE='你的飞蛾账号'
+export FEIE_USER_PWD='你的飞蛾密码'
+export FEIE_BRANCH_ID='64' # 可选；按飞蛾账号实际分支填写
 export FEIE_LOGIN_TYPE='1' # 可选，默认 1
 cargo run
 ```
 
-前端输入飞鹅接口使用的目的国家代码（例如 `US`）和重量后即可查询。请求中的 `goodsType` 固定为 `1`（包裹），`typeAndServices` 与 `boxWeightSizes` 当前传空数组，因此本次询价只按重量进行；需查询含箱型尺寸或额外服务的价格时，需先依据飞鹅提供的字段规范扩展请求。飞鹅未配置或凭据无效时，页面会显示服务端返回的错误，不影响现有本地规则计算。
+前端输入飞蛾接口使用的目的国家代码（例如 `US`）和重量后即可查询。请求中的 `goodsType` 固定为 `1`（包裹），`typeAndServices` 与 `boxWeightSizes` 当前传空数组，因此本次询价只按重量进行；需查询含箱型尺寸或额外服务的价格时，需先依据飞蛾提供的字段规范扩展请求。飞蛾未配置或凭据无效时，页面会显示服务端返回的错误，不影响现有本地规则计算。

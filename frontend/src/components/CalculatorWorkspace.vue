@@ -390,14 +390,14 @@ const unifiedQuoteResults = computed<UnifiedQuoteRow[]>(() => [
   ...feieQuoteResults.value.map((quote) => ({
     key: `feie-${quote.key}`,
     kind: 'feie' as const,
-    source: '飞鹅实时',
-    providerName: '飞鹅实时',
+    source: '飞蛾实时',
+    providerName: '飞蛾实时',
     serviceName: quote.routeName,
     routeCode: quote.routeCode || '—',
     weightRange: '—',
     chargeableWeight: `${quote.chargeWeight.toFixed(3)} kg`,
     chargeableWeightNum: quote.chargeWeight,
-    weightMethod: '飞鹅接口报价',
+    weightMethod: '飞蛾接口报价',
     freightFormula: '实时接口返回',
     freight: feieMoney(quote.fee, quote.currency),
     freightAmount: amountInCny(quote.fee, quote.currency, props.usdToCnyRate),
@@ -650,7 +650,7 @@ async function calculate() {
   const feieRequest = destCode ? requestFeieQuotes(destCode, weight.value) : undefined
   feieQuoteLoading.value = Boolean(feieRequest)
   if (!destCode) {
-    feieQuoteError.value = '无法从所选目的国家 / 地区识别飞鹅国家代码，本次仅计算本地规则。'
+    feieQuoteError.value = '无法从所选目的国家 / 地区识别飞蛾国家代码，本次仅计算本地规则。'
   }
 
   const failures: string[] = []
@@ -708,7 +708,7 @@ async function calculate() {
       try {
         feieQuoteResults.value = await feieRequest
       } catch (error) {
-        feieQuoteError.value = error instanceof Error ? error.message : '飞鹅报价请求失败'
+        feieQuoteError.value = error instanceof Error ? error.message : '飞蛾报价请求失败'
       }
     }
 
@@ -739,8 +739,8 @@ async function calculate() {
           <template #label>
             <div class="field-label-row">
               <span>目的国家 / 地区</span>
-              <span v-if="feieDestCode" class="code-pill">飞鹅代码 {{ feieDestCode }}</span>
-              <span v-else-if="selectedCountry" class="code-pill muted">未识别飞鹅代码</span>
+              <span v-if="feieDestCode" class="code-pill">飞蛾代码 {{ feieDestCode }}</span>
+              <span v-else-if="selectedCountry" class="code-pill muted">未识别飞蛾代码</span>
             </div>
           </template>
           <a-select
@@ -763,7 +763,7 @@ async function calculate() {
                 </div>
               </a-select-option>
             </a-select-opt-group>
-            <a-select-opt-group label="其他国家 / 地区（仅飞鹅实时报价）">
+            <a-select-opt-group label="其他国家 / 地区（仅飞蛾实时报价）">
               <a-select-option
                 v-for="country in otherDestinationOptions"
                 :key="`other-${country.value}`"
@@ -917,24 +917,25 @@ async function calculate() {
 
         <a-button
           type="primary"
-          html-type="submit"
+          html-type="button"
           size="large"
           :loading="calculating"
           :disabled="!selectedCountry || partialDimensions"
+          @click="calculate"
           class="calculate-button"
         >
           {{
             servicesForSelectedZone.length
-              ? `对比 ${servicesForSelectedZone.length} 个本地服务${feieDestCode ? ' + 飞鹅实时报价' : ''}`
+              ? `对比 ${servicesForSelectedZone.length} 个本地服务${feieDestCode ? ' + 飞蛾实时报价' : ''}`
               : !rateServices.length && rules.length
-                ? '计算通用规则并查询飞鹅报价'
-                : '查询飞鹅实时报价'
+                ? '计算通用规则并查询飞蛾报价'
+                : '查询飞蛾实时报价'
           }}
           <span class="button-arrow">→</span>
         </a-button>
 
         <div v-if="!rateServices.length && !rules.length" class="empty-rules-callout">
-          <span>暂无本地 Excel 规则，当前仅发起飞鹅实时询价。</span>
+          <span>暂无本地 Excel 规则，当前仅发起飞蛾实时询价。</span>
           <a-button type="link" size="small" @click="emit('openUpload')">去上传规则集 →</a-button>
         </div>
       </a-form>
@@ -950,9 +951,9 @@ async function calculate() {
               <p v-if="hasCalculated">
                 {{ selectedCountry || result?.region || feieDestCode }}{{ selectedZone ? ` · ${selectedZone}` : '' }} ·
                 本地 {{ localQuotesCount }} 项 ·
-                {{ feieQuoteLoading ? '飞鹅报价加载中…' : `飞鹅 ${feieQuoteResults.length} 项` }}
+                {{ feieQuoteLoading ? '飞蛾报价加载中…' : `飞蛾 ${feieQuoteResults.length} 项` }}
               </p>
-              <p v-else>在左侧确认包裹参数后，点击按钮即可同时比对本地规则与飞鹅报价</p>
+              <p v-else>在左侧确认包裹参数后，点击按钮即可同时比对本地规则与飞蛾报价</p>
             </div>
           </div>
 
@@ -979,23 +980,18 @@ async function calculate() {
             <div class="ready-stat">
               <span>当前目的地</span>
               <strong>{{ selectedCountry || '未选择' }}</strong>
-              <small>{{ selectedZone || (feieDestCode ? `飞鹅代码 ${feieDestCode}` : '—') }}</small>
+              <small>{{ selectedZone || (feieDestCode ? `飞蛾代码 ${feieDestCode}` : '—') }}</small>
             </div>
             <div class="ready-stat">
               <span>匹配本地服务</span>
               <strong>{{ servicesForSelectedZone.length }} 项</strong>
-              <small>{{ servicesForSelectedZone.length ? `${availableRateBands.length} 个重量费率档` : '将使用飞鹅或通用规则' }}</small>
+              <small>{{ servicesForSelectedZone.length ? `${availableRateBands.length} 个重量费率档` : '将使用飞蛾或通用规则' }}</small>
             </div>
             <div class="ready-stat">
-              <span>飞鹅实时询价</span>
+              <span>飞蛾实时询价</span>
               <strong>{{ feieDestCode ? '就绪' : '跳过' }}</strong>
               <small>{{ feieDestCode ? `目标代码 ${feieDestCode}` : '未能识别二字码' }}</small>
             </div>
-          </div>
-          <div class="ready-state-footer">
-            <a-button type="primary" :disabled="!selectedCountry || partialDimensions" @click="calculate">
-              立即开始比价
-            </a-button>
           </div>
         </div>
 
@@ -1015,7 +1011,7 @@ async function calculate() {
                 <strong>{{ unifiedQuoteResults.length }}</strong>
                 <span class="kpi-unit">项</span>
               </div>
-              <span class="kpi-sub">本地 {{ localQuotesCount }} 项 · 飞鹅 {{ feieQuoteResults.length }} 项</span>
+              <span class="kpi-sub">本地 {{ localQuotesCount }} 项 · 飞蛾 {{ feieQuoteResults.length }} 项</span>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">询价包裹</span>
@@ -1031,7 +1027,7 @@ async function calculate() {
 
           <div v-if="feieQuoteLoading" class="feie-loading-banner">
             <a-spin size="small" />
-            <span>正在请求飞鹅实时报价，本地规则报价已先行展示…</span>
+            <span>正在请求飞蛾实时报价，本地规则报价已先行展示…</span>
           </div>
 
           <a-alert v-if="feieQuoteError" class="quote-feie-error" type="warning" show-icon :message="feieQuoteError" />
@@ -1057,7 +1053,7 @@ async function calculate() {
                 :class="['pill-tab', { active: quoteSourceFilter === 'feie' }]"
                 @click="quoteSourceFilter = 'feie'"
               >
-                飞鹅实时 ({{ feieQuoteResults.length }})
+                飞蛾实时 ({{ feieQuoteResults.length }})
               </button>
             </div>
 
@@ -1237,7 +1233,7 @@ async function calculate() {
               size="small"
             />
           </template>
-          <p v-else class="no-local-rates">该目的地没有本地规则集服务，计算时将仅查询飞鹅报价。</p>
+          <p v-else class="no-local-rates">该目的地没有本地规则集服务，计算时将仅查询飞蛾报价。</p>
         </template>
       </a-card>
     </div>

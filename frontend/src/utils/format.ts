@@ -74,7 +74,7 @@ export function parseFeieQuotes(payload: unknown): FeieQuote[] {
     if (!Number.isFinite(fee)) return []
     const otherFee = Number(currentFee.OtherFee ?? currentFee.otherFee ?? 0)
     const chargeWeight = Number(temp.ChargeWeight ?? temp.chargeWeight ?? 0)
-    const routeName = String(temp.RouteName ?? temp.routeName ?? `飞鹅服务 ${index + 1}`)
+    const routeName = String(temp.RouteName ?? temp.routeName ?? `飞蛾服务 ${index + 1}`)
     const routeCode = String(temp.RouteCode ?? temp.routeCode ?? '')
     const currency = String(currentFee.Currency ?? currentFee.currency ?? 'RMB')
     return [{
