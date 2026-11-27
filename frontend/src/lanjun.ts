@@ -213,6 +213,108 @@ function extractUnitedStates(sheet: WorkbookPreviewSheet): FreightService[] {
   })
 }
 
+function createTotalPriceBands(
+  serviceId: string,
+  country: string,
+  tariffs: Array<{ weight: number; price: number; row: WorkbookPreviewRow }>,
+): FreightRateTier[] {
+  return tariffs.map((tariff, index) => {
+    const nextWeight = tariffs[index + 1]?.weight
+    return {
+      id: `${serviceId}-${tariff.row.row_number}-${tariff.weight}`,
+      rowNumber: tariff.row.row_number,
+      country,
+      transitTime: '',
+      zone: '',
+      weightRange: `${tariff.weight} kg`,
+      lowerWeight: index === 0 ? 0 : tariff.weight - 0.5 - 1e-6,
+      upperWeight: nextWeight === undefined ? tariff.weight : nextWeight - 1e-6,
+      weightIncrement: 0.5,
+      ratePerKg: tariff.price / tariff.weight,
+      perPieceFee: 0,
+      insuranceDescription: '报价表未列出保价服务',
+    }
+  })
+}
+
+function extractUnitedStatesSmallParcel(sheet: WorkbookPreviewSheet): FreightService[] {
+  const header = sheet.rows.find((row) => /计算标准/.test(cell(row, 1)) && /重量/.test(cell(row, 2)) && /价格/.test(cell(row, 3)))
+  if (!header) return []
+
+  const weightColumn = 2
+  const priceColumn = 3
+  const pricesByWeight = new Map<number, { price: number; row: WorkbookPreviewRow }>()
+  for (const row of sheet.rows) {
+    if (row.row_number <= header.row_number) continue
+    const weight = number(cell(row, weightColumn))
+    const price = number(cell(row, priceColumn))
+    if (weight !== undefined && weight > 0 && price !== undefined && price >= 0) {
+      // The source repeats 9, 9.5, and 10 kg with revised prices; prefer the later rows.
+      pricesByWeight.set(weight, { price, row })
+    } else if (pricesByWeight.size > 0 && weight === undefined && price === undefined) {
+      break
+    }
+  }
+
+  const tariffs = [...pricesByWeight.entries()]
+    .sort(([weightA], [weightB]) => weightA - weightB)
+    .map(([weight, value]) => ({ weight, ...value }))
+  if (tariffs.length === 0) return []
+
+  const serviceId = 'lanjun-us-small-parcel'
+  const bands = createTotalPriceBands(serviceId, '美国', tariffs)
+  const duplicateWeights = tariffs.length < sheet.rows.filter((row) =>
+    row.row_number > header.row_number && number(cell(row, weightColumn)) !== undefined && number(cell(row, priceColumn)) !== undefined,
+  ).length
+  const policy = [
+    '体积重按长×宽×高÷6000计算，实重与体积重取较大值；1 kg起计，此后按0.5 kg进位。',
+    '表内价格为对应计费重量的总运费，单票单件。',
+    ...(duplicateWeights ? ['原表9、9.5、10 kg有重复价格行，按后出现的价格计。'] : []),
+  ].join('\n')
+  const weightSettings = serviceWeightSettings(policy, {
+    volumetricDivisor: 6000,
+    volumeWeightMode: 'max',
+    minimumWeight: 1,
+  })
+  const sectionTitle = cell(sheet.rows.find((row) => row.row_number === 1), 1) || '空派小包专线'
+  return [createService(serviceId, `${sheet.name} · ${sectionTitle}`, bands, policy, weightSettings)]
+}
+
+function extractUnitedStatesSmallCargo(sheet: WorkbookPreviewSheet): FreightService[] {
+  const header = sheet.rows.find((row) =>
+    /重量/.test(cell(row, 1)) && /普货/.test(cell(row, 2)) && /带电/.test(cell(row, 3)),
+  )
+  if (!header) return []
+
+  const policy = '体积重按长×宽×高÷6000计算，实重与体积重取较大值，不分泡；0.5 kg起计，此后按0.5 kg进位。报价为含税单票运费，普货与带电渠道分开计价。'
+  const services: FreightService[] = []
+  for (const column of [2, 3]) {
+    const tariffs: Array<{ weight: number; price: number; row: WorkbookPreviewRow }> = []
+    for (const row of sheet.rows) {
+      if (row.row_number <= header.row_number) continue
+      const weight = number(cell(row, 1))
+      const price = number(cell(row, column))
+      if (weight !== undefined && weight > 0 && price !== undefined && price >= 0) {
+        tariffs.push({ weight, price, row })
+      } else if (tariffs.length > 0 && weight === undefined) {
+        break
+      }
+    }
+    if (tariffs.length === 0) continue
+
+    const name = cell(header, column)
+    const serviceId = `lanjun-us-small-cargo-${column}`
+    const bands = createTotalPriceBands(serviceId, '美国', tariffs)
+    const weightSettings = serviceWeightSettings(policy, {
+      volumetricDivisor: 6000,
+      volumeWeightMode: 'max',
+      minimumWeight: tariffs[0].weight,
+    })
+    services.push(createService(serviceId, name, bands, policy, weightSettings))
+  }
+  return services
+}
+
 function extractCanada(sheet: WorkbookPreviewSheet): FreightService[] {
   const header = sheet.rows.find((row) => cell(row, 1) === '国家' && parsePositive(cell(row, 2)) !== undefined)
   if (!header) return []
@@ -374,6 +476,8 @@ export function extractLanjunServices(sheets: WorkbookPreviewSheet[]): FreightSe
   const services: FreightService[] = []
   for (const sheet of sheets) {
     if (sheet.name === '美国空派') services.push(...extractUnitedStates(sheet))
+    else if (sheet.name === '美国空派小包') services.push(...extractUnitedStatesSmallParcel(sheet))
+    else if (sheet.name === '美国空派小货') services.push(...extractUnitedStatesSmallCargo(sheet))
     else if (sheet.name === '加拿大空派') services.push(...extractCanada(sheet))
     else if (sheet.name === '欧洲空派UPS') services.push(...extractEurope(sheet))
     else if (sheet.name === '英国空运') services.push(...extractUnitedKingdom(sheet))
