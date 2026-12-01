@@ -4,6 +4,7 @@ import { message, type TableColumnsType } from 'ant-design-vue'
 import { calculateFreightQuote, getWeightCalculationRule } from '../yuntu'
 import type { FreightQuote, FreightRateTier, FreightRuleSet, FreightService, GenericFreightRule } from '../freight-types'
 import { isoCountries } from '../countries'
+import { lookupPostalLocation, type PostalPlace } from '../utils/location-database'
 import {
   amountInCny,
   feieMoney,
@@ -91,6 +92,11 @@ const WEIGHT_PRESETS = [0.5, 1, 2, 5, 10, 25]
 const selectedCountry = ref('')
 const selectedZone = ref('')
 const postalCode = ref('')
+const postalLocations = ref<PostalPlace[]>([])
+const postalLookupError = ref('')
+const lookingUpPostalCode = ref(false)
+let postalLookupGeneration = 0
+let postalLookupTimer: number | undefined
 const region = ref('')
 const weight = ref<number>(1)
 const length = ref<number>()
@@ -243,6 +249,48 @@ const matchedPostcodeZone = computed(() => {
 const resolvedZone = computed(() =>
   usesPostcodeZones.value ? matchedPostcodeZone.value : selectedZone.value,
 )
+
+watch([selectedCountry, postalCode], ([country, code]) => {
+  postalLookupGeneration += 1
+  const generation = postalLookupGeneration
+  if (postalLookupTimer) window.clearTimeout(postalLookupTimer)
+  lookingUpPostalCode.value = false
+  postalLocations.value = []
+  postalLookupError.value = ''
+
+  if (!country || !code.trim()) return
+  // Wait until the user pauses typing so incomplete prefixes do not fire a lookup per keystroke.
+  postalLookupTimer = window.setTimeout(() => {
+    if (generation === postalLookupGeneration) void lookupAddressByPostalCode()
+  }, 500)
+})
+
+async function lookupAddressByPostalCode() {
+  const countryCode = feieDestCode.value
+  if (!countryCode) {
+    postalLookupError.value = '无法识别所选国家的 ISO 二字码'
+    return
+  }
+  if (!postalCode.value.trim()) {
+    postalLookupError.value = '请输入邮编'
+    return
+  }
+
+  const generation = ++postalLookupGeneration
+  lookingUpPostalCode.value = true
+  postalLocations.value = []
+  postalLookupError.value = ''
+  try {
+    const locations = await lookupPostalLocation(countryCode, postalCode.value)
+    if (generation === postalLookupGeneration) postalLocations.value = locations
+  } catch (error) {
+    if (generation === postalLookupGeneration) {
+      postalLookupError.value = error instanceof Error ? error.message : '邮编地址查询失败'
+    }
+  } finally {
+    if (generation === postalLookupGeneration) lookingUpPostalCode.value = false
+  }
+}
 
 const servicesForSelectedZone = computed(() =>
   destinationServices.value.filter((service) => {
@@ -831,20 +879,51 @@ async function calculate() {
           </a-select>
         </a-form-item>
 
-        <a-form-item v-if="usesPostcodeZones" label="邮编（自动匹配分区）">
-          <a-input
-            v-model:value="postalCode"
-            size="large"
-            inputmode="numeric"
-            :maxlength="postalCodeLength"
-            :placeholder="`输入 ${postalCodeLength} 位邮编`"
-            allow-clear
-          />
+        <a-form-item v-if="usesPostcodeZones" label="邮编（匹配分区 / 查询州与城市）">
+          <div class="postal-lookup-row">
+            <a-input
+              v-model:value="postalCode"
+              size="large"
+              :inputmode="selectedCountry === '美国' ? 'numeric' : 'text'"
+              :maxlength="postalCodeLength"
+              :placeholder="`输入 ${postalCodeLength} 位邮编`"
+              allow-clear
+              @press-enter.prevent="lookupAddressByPostalCode"
+            />
+            <span v-if="lookingUpPostalCode" class="postal-lookup-loading">正在查询…</span>
+          </div>
           <div v-if="matchedPostcodeZone" class="eligibility-hint ok">匹配分区：{{ matchedPostcodeZone }}</div>
           <div v-else-if="postcodeFormatValid" class="eligibility-hint warn">该邮编未匹配到报价表中的邮编分区</div>
           <div v-else class="eligibility-hint">输入 {{ postalCodeLength }} 位邮编后，将按报价表中的邮编前缀自动选择分区</div>
+          <div v-if="postalLookupError" class="postal-lookup-error">{{ postalLookupError }}</div>
+          <div v-for="(place, index) in postalLocations" :key="`${place.state}-${place.city}-${index}`" class="postal-address-result">
+            <span>{{ selectedCountry }}（{{ place.countryCode }}）</span>
+            <strong>州 / 省：{{ place.state || '—' }}</strong>
+            <strong>城市：{{ place.city || '—' }}</strong>
+            <span v-if="place.county && place.county !== place.city && place.county !== place.state">区县：{{ place.county }}</span>
+          </div>
         </a-form-item>
-        <a-form-item v-else-if="availableZones.length" label="分区 / 邮编区域">
+        <a-form-item v-else label="邮编（查询国家 / 州 / 城市）">
+          <div class="postal-lookup-row">
+            <a-input
+              v-model:value="postalCode"
+              size="large"
+              placeholder="输入目的地邮编"
+              allow-clear
+              @press-enter.prevent="lookupAddressByPostalCode"
+            />
+            <span v-if="lookingUpPostalCode" class="postal-lookup-loading">正在查询…</span>
+          </div>
+          <div class="eligibility-hint">根据已导入的 allCountries.txt 在本地匹配，不依赖网络</div>
+          <div v-if="postalLookupError" class="postal-lookup-error">{{ postalLookupError }}</div>
+          <div v-for="(place, index) in postalLocations" :key="`${place.state}-${place.city}-${index}`" class="postal-address-result">
+            <span>{{ selectedCountry }}（{{ place.countryCode }}）</span>
+            <strong>州 / 省：{{ place.state || '—' }}</strong>
+            <strong>城市：{{ place.city || '—' }}</strong>
+            <span v-if="place.county && place.county !== place.city && place.county !== place.state">区县：{{ place.county }}</span>
+          </div>
+        </a-form-item>
+        <a-form-item v-if="!usesPostcodeZones && availableZones.length" label="分区 / 邮编区域">
           <a-select v-model:value="selectedZone" size="large" show-search placeholder="选择分区">
             <a-select-option v-for="zone in availableZones" :key="zone" :value="zone">{{ zone }}</a-select-option>
           </a-select>

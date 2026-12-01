@@ -1101,6 +1101,48 @@ h2 {
   white-space: nowrap;
 }
 
+.version-sync-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.version-label {
+  color: #29463b;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-status-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sync-status-pill.synced {
+  background: #e9f5ee;
+  color: #26734f;
+}
+
+.sync-status-pill.pending,
+.draft-sync-indicator {
+  background: #fff4df;
+  color: #9a6312;
+}
+
+.draft-sync-indicator {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .ruleset-row-actions .ant-btn {
   padding: 0 4px;
   font-size: 12.5px;
@@ -1471,5 +1513,125 @@ footer {
 
   .file-name {
     display: none;
+  }
+}
+
+.location-import-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.location-import-copy {
+  min-width: 0;
+}
+
+.location-import-copy .section-heading {
+  margin-bottom: 8px;
+}
+
+.location-import-note {
+  margin: 0 0 0 46px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.location-import-action {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.location-data-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0 0 46px;
+}
+
+.location-data-source {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.location-import-progress {
+  margin: 10px 0 0 46px;
+  max-width: 420px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.location-import-progress .ant-progress {
+  margin-bottom: 0;
+}
+
+.location-import-date {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.postal-lookup-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.postal-lookup-row .ant-input-affix-wrapper,
+.postal-lookup-row > .ant-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.postal-lookup-loading {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.postal-lookup-error {
+  margin-top: 6px;
+  color: #b54735;
+  font-size: 12px;
+}
+
+.postal-address-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid #d6e9df;
+  border-radius: 8px;
+  background: #f4faf6;
+  color: #537063;
+  font-size: 12px;
+}
+
+.postal-address-result strong {
+  color: #245b45;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .location-import-content {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .location-import-note,
+  .location-import-progress,
+  .location-data-version {
+    margin-left: 0;
+  }
+
+  .location-import-action {
+    align-items: flex-start;
   }
 }

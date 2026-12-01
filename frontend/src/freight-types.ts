@@ -88,6 +88,7 @@ export interface GenericFreightRule {
 export interface FreightRuleSet {
   id: string
   name: string
+  version?: number
   providers: FreightProvider[]
   services: FreightService[]
   genericRules: GenericFreightRule[]
